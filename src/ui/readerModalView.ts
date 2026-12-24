@@ -107,6 +107,13 @@ export class SpeedReaderModal extends Modal {
 		);
 	}
 
+	open() {
+		super.open();
+		// Obsidian focuses the first control on open, which would outline the
+		// section menu. Keep the focus on the reader itself.
+		this.contentEl.focus({ preventScroll: true });
+	}
+
 	onOpen() {
 		this.ownerDoc = this.containerEl.ownerDocument;
 		const { contentEl, modalEl } = this;
