@@ -60,6 +60,10 @@ export class RSVPEngine {
 		return this.settings;
 	}
 
+	getWords(): readonly WordData[] {
+		return this.words;
+	}
+
 	getHeadings(): HeadingInfo[] {
 		return this.headings;
 	}

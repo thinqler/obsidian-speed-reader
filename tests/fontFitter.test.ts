@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fitWordFont, FontFitInput, MIN_WORD_FONT_SIZE } from '../src/services/fontFitter';
+import { fitWordFont, pickSteadyFontSize, FontFitInput, MIN_WORD_FONT_SIZE } from '../src/services/fontFitter';
 
 const base = (o: Partial<FontFitInput> = {}): ReturnType<typeof fitWordFont> => fitWordFont({
 	leftWidth: 0, orpWidth: 0, rightWidth: 0, gap: 0, baseFontSize: 64,
@@ -22,4 +22,24 @@ describe('fitWordFont', () => {
 	it('height cap binds', () => expect(base({ leftWidth: 10, orpWidth: 20, rightWidth: 10, baseFontSize: 200, availableWidth: 1000, availableHeight: 96 })).toEqual({ fontSize: 80, wrap: false }));
 	it('height ignored when zero', () => expect(base({ leftWidth: 10, orpWidth: 20, rightWidth: 10, baseFontSize: 200, availableWidth: 1000, availableHeight: 0 })).toEqual({ fontSize: 200, wrap: false }));
 	it('non-pinned group uses straight sum', () => expect(base({ leftWidth: 700, gap: 14, availableWidth: 600, pinned: false })).toEqual({ fontSize: 53, wrap: false }));
+});
+
+describe('pickSteadyFontSize', () => {
+	it('uses the base size when every word fits', () => {
+		expect(pickSteadyFontSize([64, 64, 64], 64)).toBe(64);
+	});
+
+	it('ignores a single outlier in a short text', () => {
+		expect(pickSteadyFontSize([20, 48, 64, 64], 64)).toBe(48);
+	});
+
+	it('ignores the longest 1% in a long text', () => {
+		const sizes = [...Array<number>(10).fill(25), ...Array<number>(990).fill(44)];
+		expect(pickSteadyFontSize(sizes, 64)).toBe(44);
+	});
+
+	it('handles empty and single-word texts', () => {
+		expect(pickSteadyFontSize([], 64)).toBe(64);
+		expect(pickSteadyFontSize([30], 64)).toBe(30);
+	});
 });

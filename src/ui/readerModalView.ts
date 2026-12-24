@@ -1,7 +1,7 @@
 import { App, Component, MarkdownRenderer, Modal, Notice, Platform } from 'obsidian';
 import { RSVPEngine } from '../engine/rsvpEngine';
 import { HeadingInfo, ReaderState, ReadingBlock, SpeedReaderSettings, WordData } from '../types';
-import { fitWordFont, FIT_SAFETY, MIN_WORD_FONT_SIZE } from '../services/fontFitter';
+import { fitWordFont, pickSteadyFontSize, FIT_SAFETY, MIN_WORD_FONT_SIZE } from '../services/fontFitter';
 import { isRTL } from '../utils/rtl';
 
 /** A non-zero window max width below this (px) would render an unusable reader, so it is floored. */
@@ -32,6 +32,18 @@ function headingLabel(heading: HeadingInfo): string {
 	return `${'#'.repeat(heading.level)} ${heading.text}`;
 }
 
+// How long after a touch its follow-up click may arrive and must be ignored.
+const TOUCH_CLICK_WINDOW_MS = 700;
+
+interface StatsParts {
+	playPause: HTMLButtonElement;
+	wpm: HTMLElement;
+	count: HTMLElement;
+	percentage: HTMLElement;
+	time: HTMLElement;
+	headingBadge: HTMLElement | null;
+}
+
 export class SpeedReaderModal extends Modal {
 	private readonly sourceText: string;
 	private readonly sourcePath: string;
@@ -56,6 +68,8 @@ export class SpeedReaderModal extends Modal {
 	private controlsEl!: HTMLElement;
 	private contextEl!: HTMLElement;
 	private sectionSelect!: HTMLSelectElement;
+	private statsParts: StatsParts | null = null;
+	private steadyFontSize: number | null = null;
 	private measureCanvas: HTMLCanvasElement | null = null;
 	private measureCtx: CanvasRenderingContext2D | null = null;
 	private availableWidth = 0;
@@ -120,13 +134,13 @@ export class SpeedReaderModal extends Modal {
 			this.wordContainer.style.setProperty('--speed-reader-orp-color', this.settings.orpColor);
 		}
 		this.applyFontFamily();
-		this.wordContainer.addEventListener('click', (event) => {
+		this.onPress(this.wordContainer, (event) => {
 			if ((event.target as HTMLElement).closest('.speed-reader-restart-btn, .speed-reader-close-btn, .speed-reader-resume-btn')) {
 				return;
 			}
 			this.engine.togglePlayPause();
 			this.refocusContent();
-		});
+		}, () => !this.state?.activeBlock && !this.state?.finished);
 
 		this.contextEl = contentEl.createDiv({ cls: 'speed-reader-context' });
 		this.statsEl = contentEl.createDiv({ cls: 'speed-reader-stats' });
@@ -323,7 +337,7 @@ export class SpeedReaderModal extends Modal {
 	}
 
 	private buildHeadingSelector() {
-		const wrapper = this.statsEl.createDiv({ cls: 'speed-reader-section-select-wrapper' });
+		const wrapper = this.statsEl.createDiv({ cls: 'speed-reader-section-select-wrapper', prepend: true });
 		this.sectionSelect = wrapper.createEl('select', { cls: 'speed-reader-section-select' });
 		this.sectionSelect.createEl('option', { text: 'Jump to section', value: '' });
 
@@ -546,6 +560,7 @@ export class SpeedReaderModal extends Modal {
 		this.fontFamily = cs.getPropertyValue('--font-text').trim() || 'sans-serif';
 		this.remPx = parseFloat(getComputedStyle(this.ownerDoc.documentElement).fontSize) || 16;
 		this.lastMeasuredWidth = this.wordContainer.clientWidth;
+		this.steadyFontSize = null;
 	}
 
 	private onContainerResize() {
@@ -588,8 +603,8 @@ export class SpeedReaderModal extends Modal {
 		};
 	}
 
-	private applyWordFit(wordWrapper: HTMLElement, chunk: WordData[]) {
-		const shared = {
+	private getFitLimits() {
+		return {
 			baseFontSize: this.settings.fontSize,
 			availableWidth: this.availableWidth,
 			// Height is not constrained: the modal is content-sized and grows to
@@ -599,22 +614,61 @@ export class SpeedReaderModal extends Modal {
 			minFontSize: MIN_WORD_FONT_SIZE,
 			safety: FIT_SAFETY
 		};
+	}
+
+	private fitPinnedWord(parts: { left: number; orp: number; right: number }) {
+		return fitWordFont({
+			...this.getFitLimits(),
+			leftWidth: parts.left,
+			orpWidth: parts.orp,
+			rightWidth: parts.right,
+			gap: 0,
+			pinned: true
+		});
+	}
+
+	private getSteadyFontSize(): number {
+		if (this.steadyFontSize === null) {
+			const sizeByWord = new Map<string, number>();
+			const sizes = this.engine.getWords().map((word) => {
+				const key = `${word.orpIndex}:${word.word}${word.punctuation}`;
+				let size = sizeByWord.get(key);
+				if (size === undefined) {
+					size = this.fitPinnedWord(this.measureWordParts(word)).fontSize;
+					sizeByWord.set(key, size);
+				}
+				return size;
+			});
+			this.steadyFontSize = pickSteadyFontSize(sizes, this.settings.fontSize);
+		}
+		return this.steadyFontSize;
+	}
+
+	private applyWordFit(wordWrapper: HTMLElement, chunk: WordData[]) {
 
 		if (chunk.length === 1) {
 			const word = chunk[0];
 			if (!word) return;
 			const parts = this.measureWordParts(word);
-			const fit = fitWordFont({
-				...shared,
-				leftWidth: parts.left,
-				orpWidth: parts.orp,
-				rightWidth: parts.right,
+			const steady = this.getSteadyFontSize();
+			const pinned = this.fitPinnedWord(parts);
+			if (!pinned.wrap && pinned.fontSize >= steady) {
+				wordWrapper.style.fontSize = `${steady}px`;
+				wordWrapper.addClass('is-pinned');
+				return;
+			}
+			// Too long to pin at the steady size: center the whole word instead,
+			// which needs less room, and shrink only if that is still too wide.
+			const centered = fitWordFont({
+				...this.getFitLimits(),
+				leftWidth: parts.left + parts.orp + parts.right,
+				orpWidth: 0,
+				rightWidth: 0,
 				gap: 0,
-				pinned: true
+				pinned: false
 			});
-			wordWrapper.style.fontSize = `${fit.fontSize}px`;
-			wordWrapper.toggleClass('is-pinned', !fit.wrap);
-			wordWrapper.toggleClass('is-wrapping', fit.wrap);
+			wordWrapper.style.fontSize = `${Math.min(steady, centered.fontSize)}px`;
+			wordWrapper.addClass('is-wrapping');
 			return;
 		}
 
@@ -625,7 +679,7 @@ export class SpeedReaderModal extends Modal {
 		}
 		const gapPx = WORD_GAP_REM * this.remPx * (chunk.length - 1);
 		const fit = fitWordFont({
-			...shared,
+			...this.getFitLimits(),
 			leftWidth: totalTextWidth,
 			orpWidth: 0,
 			rightWidth: 0,
@@ -659,37 +713,73 @@ export class SpeedReaderModal extends Modal {
 			return;
 		}
 
-		this.statsEl.querySelectorAll(':scope > :not(.speed-reader-section-select-wrapper)').forEach((el) => el.remove());
+		const parts = this.statsParts ??= this.buildStats();
+		const currentWord = Math.min(state.currentIndex + 1, state.totalWords);
+		this.updateText(parts.playPause, state.isPlaying ? '⏸' : '▶');
+		this.updateText(parts.wpm, String(Math.round(state.currentWpm)));
+		this.updateText(parts.count, `${currentWord}/${state.totalWords}`);
+		this.updateText(parts.percentage, `${Math.round(state.progress)}%`);
+		this.updateText(parts.time, formatRemainingTime(state.timeRemainingMs));
 
-		const playPause = this.statsEl.createEl('button', {
-			cls: 'speed-reader-play-btn',
-			text: state.isPlaying ? '⏸' : '▶'
-		});
-		playPause.addEventListener('click', () => {
+		if (state.currentHeading) {
+			parts.headingBadge ??= this.statsEl.createSpan({ cls: 'speed-reader-heading-badge' });
+			this.updateText(parts.headingBadge, headingLabel(state.currentHeading));
+		} else {
+			parts.headingBadge?.remove();
+			parts.headingBadge = null;
+		}
+	}
+
+	// Built once and then updated in place. Recreating the buttons on every word
+	// drops any tap or click that is still in progress when the word changes.
+	private buildStats(): StatsParts {
+		const playPause = this.statsEl.createEl('button', { cls: 'speed-reader-play-btn' });
+		this.onPress(playPause, () => {
 			this.engine.togglePlayPause();
 			this.refocusContent();
 		});
 
 		const speedGroup = this.statsEl.createDiv({ cls: 'speed-reader-speed-control' });
 		const decrease = speedGroup.createEl('button', { cls: 'speed-reader-speed-btn', text: '−' });
-		decrease.addEventListener('click', () => { this.adjustWpm(-25); this.refocusContent(); });
-		speedGroup.createSpan({ cls: 'speed-reader-wpm', text: String(Math.round(state.currentWpm)) });
+		this.onPress(decrease, () => { this.adjustWpm(-25); this.refocusContent(); });
+		const wpm = speedGroup.createSpan({ cls: 'speed-reader-wpm' });
 		speedGroup.createSpan({ cls: 'speed-reader-wpm-label', text: 'WPM' });
 		const increase = speedGroup.createEl('button', { cls: 'speed-reader-speed-btn', text: '+' });
-		increase.addEventListener('click', () => { this.adjustWpm(25); this.refocusContent(); });
+		this.onPress(increase, () => { this.adjustWpm(25); this.refocusContent(); });
 
 		const progressInfo = this.statsEl.createDiv({ cls: 'speed-reader-progress-info' });
-		const currentWord = Math.min(state.currentIndex + 1, state.totalWords);
-		const percentage = Math.round(state.progress);
-		progressInfo.createSpan({ cls: 'speed-reader-count', text: `${currentWord}/${state.totalWords}` });
+		const count = progressInfo.createSpan({ cls: 'speed-reader-count' });
 		progressInfo.createSpan({ cls: 'speed-reader-separator', text: '·' });
-		progressInfo.createSpan({ cls: 'speed-reader-count', text: `${percentage}%` });
+		const percentage = progressInfo.createSpan({ cls: 'speed-reader-count' });
 		progressInfo.createSpan({ cls: 'speed-reader-separator', text: '·' });
-		progressInfo.createSpan({ cls: 'speed-reader-time', text: formatRemainingTime(state.timeRemainingMs) });
+		const time = progressInfo.createSpan({ cls: 'speed-reader-time' });
 
-		if (state.currentHeading) {
-			const headingBadge = this.statsEl.createSpan({ cls: 'speed-reader-heading-badge' });
-			headingBadge.setText(headingLabel(state.currentHeading));
+		return { playPause, wpm, count, percentage, time, headingBadge: null };
+	}
+
+	// Touch acts on contact. iOS can drop the click that should follow a tap when
+	// the page changes at the same moment, which happens on every word here.
+	private onPress(el: HTMLElement, action: (event: MouseEvent) => void, actsOnTouch: () => boolean = () => true) {
+		let lastTouch = -Infinity;
+		el.addEventListener('pointerdown', (event) => {
+			lastTouch = -Infinity;
+			if (event.pointerType === 'mouse' || !event.isPrimary || !actsOnTouch()) return;
+			lastTouch = event.timeStamp;
+			action(event);
+		});
+		el.addEventListener('pointerup', (event) => {
+			if (lastTouch > -Infinity) lastTouch = event.timeStamp;
+		});
+		el.addEventListener('click', (event) => {
+			const alreadyHandled = event.timeStamp - lastTouch < TOUCH_CLICK_WINDOW_MS;
+			lastTouch = -Infinity;
+			if (!alreadyHandled) action(event);
+		});
+	}
+
+	private updateText(el: HTMLElement, text: string) {
+		if (el.textContent !== text) {
+			el.setText(text);
 		}
 	}
 

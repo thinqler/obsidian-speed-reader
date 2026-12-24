@@ -77,3 +77,15 @@ export function fitWordFont(input: FontFitInput): FontFitResult {
 	if (size < floor) size = floor;
 	return { fontSize: size, wrap: false };
 }
+
+/**
+ * One font size for a whole text: the largest size at which nearly every word
+ * fits. The longest 1% (always at least one word) is ignored, so a stray URL
+ * does not shrink everything else.
+ */
+export function pickSteadyFontSize(fittedSizes: number[], baseFontSize: number): number {
+	if (fittedSizes.length === 0) return baseFontSize;
+	const sorted = [...fittedSizes].sort((a, b) => a - b);
+	const ignored = Math.min(Math.max(1, Math.floor(sorted.length * 0.01)), sorted.length - 1);
+	return Math.min(sorted[ignored] ?? baseFontSize, baseFontSize);
+}

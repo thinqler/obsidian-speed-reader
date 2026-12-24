@@ -91,6 +91,8 @@
 	color: var(--text-normal);
 	letter-spacing: 0.02em;
 	animation: speed-reader-word-appear 0.05s ease-out;
+	/* The word is replaced on every tick; let taps land on the container behind it. */
+	pointer-events: none;
 }
 
 .speed-reader-word-unit {
@@ -278,6 +280,7 @@
 	border: none;
 	border-radius: 50%;
 	cursor: pointer;
+	touch-action: manipulation;
 	transition: transform 0.15s ease, box-shadow 0.15s ease;
 	box-shadow: 0 2px 8px color-mix(in srgb, var(--interactive-accent) 40%, transparent);
 }
