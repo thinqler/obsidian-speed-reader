@@ -267,7 +267,8 @@
 }
 
 /* Play/Pause Button */
-.speed-reader-play-btn {
+.speed-reader-play-btn,
+.speed-reader-back-btn {
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -292,6 +293,43 @@
 
 .speed-reader-play-btn:active {
 	transform: scale(0.95);
+}
+
+.speed-reader-play-btn .svg-icon {
+	width: 1.1rem;
+	height: 1.1rem;
+	fill: currentColor;
+}
+
+/* Back button: the number sits inside the arrow */
+.speed-reader-back-btn {
+	position: relative;
+	color: var(--text-muted);
+	background: var(--background-secondary);
+	box-shadow: none;
+}
+
+.speed-reader-back-btn .svg-icon {
+	width: 1.7rem;
+	height: 1.7rem;
+	stroke-width: 1.5px;
+}
+
+.speed-reader-back-count {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -46%);
+	font-size: 0.55rem;
+	font-weight: 700;
+	line-height: 1;
+}
+
+.speed-reader-wpm-group {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	line-height: 1.15;
 }
 
 /* Speed Control */
@@ -470,6 +508,41 @@
 	border: 1px solid var(--background-modifier-border);
 	border-radius: 3px;
 	margin-right: 0.2rem;
+}
+
+/* ==============================================
+   Calm view: only the word and progress while playing.
+   The controls keep their space, so nothing moves.
+   ============================================== */
+
+.speed-reader-modal .modal-close-button,
+.speed-reader-modal .modal-header-button {
+	transition: opacity 0.2s ease;
+}
+
+.speed-reader-playing .modal-close-button,
+.speed-reader-playing .modal-header-button {
+	opacity: 0.3;
+}
+
+.speed-reader-playing .speed-reader-stats,
+.speed-reader-playing .speed-reader-controls {
+	visibility: hidden;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.2s ease, visibility 0s linear 0.2s;
+}
+
+.speed-reader-playing .speed-reader-content {
+	cursor: pointer;
+}
+
+.speed-reader-word-container {
+	transition: background 0.2s ease;
+}
+
+.speed-reader-playing .speed-reader-word-container {
+	background: transparent;
 }
 
 /* ==============================================
@@ -748,7 +821,8 @@
 		gap: 0.75rem;
 	}
 
-	.speed-reader-play-btn {
+	.speed-reader-play-btn,
+	.speed-reader-back-btn {
 		width: 2.25rem;
 		height: 2.25rem;
 	}

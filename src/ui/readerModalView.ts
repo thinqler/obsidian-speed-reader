@@ -1,7 +1,8 @@
-import { App, Component, MarkdownRenderer, Modal, Notice, Platform } from 'obsidian';
+import { App, Component, MarkdownRenderer, Modal, Notice, Platform, setIcon } from 'obsidian';
 import { RSVPEngine } from '../engine/rsvpEngine';
-import { HeadingInfo, ReaderState, ReadingBlock, SpeedReaderSettings, WordData } from '../types';
+import { ReaderState, ReadingBlock, SpeedReaderSettings, WordData } from '../types';
 import { fitWordFont, pickSteadyFontSize, FIT_SAFETY, MIN_WORD_FONT_SIZE } from '../services/fontFitter';
+import { formatRemainingTime, headingMenuLabel } from '../utils/labels';
 import { isRTL } from '../utils/rtl';
 
 /** A non-zero window max width below this (px) would render an unusable reader, so it is floored. */
@@ -13,33 +14,14 @@ const LETTER_SPACING_EM = 0.02;
 const HALF_WORD_WEIGHT = 500;
 const ORP_WEIGHT = 700;
 
-function formatRemainingTime(milliseconds: number): string {
-	const totalSeconds = Math.ceil(milliseconds / 1000);
-	if (totalSeconds < 60) {
-		return `${totalSeconds}s left`;
-	}
-
-	const minutes = Math.floor(totalSeconds / 60);
-	const seconds = totalSeconds % 60;
-	if (seconds === 0) {
-		return `${minutes}m left`;
-	}
-
-	return `${minutes}m ${seconds}s left`;
-}
-
-function headingLabel(heading: HeadingInfo): string {
-	return `${'#'.repeat(heading.level)} ${heading.text}`;
-}
-
 // How long after a touch its follow-up click may arrive and must be ignored.
 const TOUCH_CLICK_WINDOW_MS = 700;
+const BACK_WORDS = 10;
 
 interface StatsParts {
 	playPause: HTMLButtonElement;
+	showsPause: boolean | null;
 	wpm: HTMLElement;
-	count: HTMLElement;
-	percentage: HTMLElement;
 	time: HTMLElement;
 	headingBadge: HTMLElement | null;
 }
@@ -70,6 +52,7 @@ export class SpeedReaderModal extends Modal {
 	private sectionSelect!: HTMLSelectElement;
 	private statsParts: StatsParts | null = null;
 	private steadyFontSize: number | null = null;
+	private lastTouch = -Infinity;
 	private measureCanvas: HTMLCanvasElement | null = null;
 	private measureCtx: CanvasRenderingContext2D | null = null;
 	private availableWidth = 0;
@@ -134,6 +117,11 @@ export class SpeedReaderModal extends Modal {
 		contentEl.addClass('speed-reader-content');
 		contentEl.setAttr('tabindex', '-1');
 		contentEl.focus();
+
+		this.registerTouchGuards();
+		this.onPress(contentEl, (event) => {
+			if (this.isPauseTap(event)) this.engine.pause();
+		}, (event) => this.isPauseTap(event));
 
 		this.wordContainer = contentEl.createDiv({ cls: 'speed-reader-word-container' });
 		this.wordContainer.style.setProperty('--speed-reader-font-size', `${this.settings.fontSize}px`);
@@ -350,7 +338,7 @@ export class SpeedReaderModal extends Modal {
 
 		for (const heading of this.engine.getHeadings()) {
 			this.sectionSelect.createEl('option', {
-				text: headingLabel(heading),
+				text: headingMenuLabel(heading),
 				value: String(heading.wordIndex)
 			});
 		}
@@ -406,6 +394,7 @@ export class SpeedReaderModal extends Modal {
 		if (!state) return;
 
 		this.contentEl.toggleClass('speed-reader-block-active', !!state.activeBlock);
+		this.modalEl.toggleClass('speed-reader-playing', state.isPlaying && !state.activeBlock && !state.finished);
 		if (!state.activeBlock) {
 			this.clearBlockCountdown();
 		}
@@ -721,16 +710,17 @@ export class SpeedReaderModal extends Modal {
 		}
 
 		const parts = this.statsParts ??= this.buildStats();
-		const currentWord = Math.min(state.currentIndex + 1, state.totalWords);
-		this.updateText(parts.playPause, state.isPlaying ? '⏸' : '▶');
+		if (parts.showsPause !== state.isPlaying) {
+			parts.showsPause = state.isPlaying;
+			setIcon(parts.playPause, state.isPlaying ? 'pause' : 'play');
+			parts.playPause.setAttribute('aria-label', state.isPlaying ? 'Pause' : 'Play');
+		}
 		this.updateText(parts.wpm, String(Math.round(state.currentWpm)));
-		this.updateText(parts.count, `${currentWord}/${state.totalWords}`);
-		this.updateText(parts.percentage, `${Math.round(state.progress)}%`);
 		this.updateText(parts.time, formatRemainingTime(state.timeRemainingMs));
 
 		if (state.currentHeading) {
 			parts.headingBadge ??= this.statsEl.createSpan({ cls: 'speed-reader-heading-badge' });
-			this.updateText(parts.headingBadge, headingLabel(state.currentHeading));
+			this.updateText(parts.headingBadge, state.currentHeading.text);
 		} else {
 			parts.headingBadge?.remove();
 			parts.headingBadge = null;
@@ -746,41 +736,63 @@ export class SpeedReaderModal extends Modal {
 			this.refocusContent();
 		});
 
+		const back = this.statsEl.createEl('button', {
+			cls: 'speed-reader-back-btn',
+			attr: { 'aria-label': `Back ${BACK_WORDS} words` }
+		});
+		setIcon(back, 'rotate-ccw');
+		back.createSpan({ cls: 'speed-reader-back-count', text: String(BACK_WORDS) });
+		this.onPress(back, () => { this.engine.rewind(BACK_WORDS); this.refocusContent(); });
+
 		const speedGroup = this.statsEl.createDiv({ cls: 'speed-reader-speed-control' });
-		const decrease = speedGroup.createEl('button', { cls: 'speed-reader-speed-btn', text: '−' });
+		const decrease = speedGroup.createEl('button', { cls: 'speed-reader-speed-btn', text: '−', attr: { 'aria-label': 'Slower' } });
 		this.onPress(decrease, () => { this.adjustWpm(-25); this.refocusContent(); });
-		const wpm = speedGroup.createSpan({ cls: 'speed-reader-wpm' });
-		speedGroup.createSpan({ cls: 'speed-reader-wpm-label', text: 'WPM' });
-		const increase = speedGroup.createEl('button', { cls: 'speed-reader-speed-btn', text: '+' });
+		const wpmGroup = speedGroup.createDiv({ cls: 'speed-reader-wpm-group' });
+		const wpm = wpmGroup.createSpan({ cls: 'speed-reader-wpm' });
+		wpmGroup.createSpan({ cls: 'speed-reader-wpm-label', text: 'WPM' });
+		const increase = speedGroup.createEl('button', { cls: 'speed-reader-speed-btn', text: '+', attr: { 'aria-label': 'Faster' } });
 		this.onPress(increase, () => { this.adjustWpm(25); this.refocusContent(); });
 
 		const progressInfo = this.statsEl.createDiv({ cls: 'speed-reader-progress-info' });
-		const count = progressInfo.createSpan({ cls: 'speed-reader-count' });
-		progressInfo.createSpan({ cls: 'speed-reader-separator', text: '·' });
-		const percentage = progressInfo.createSpan({ cls: 'speed-reader-count' });
-		progressInfo.createSpan({ cls: 'speed-reader-separator', text: '·' });
 		const time = progressInfo.createSpan({ cls: 'speed-reader-time' });
 
-		return { playPause, wpm, count, percentage, time, headingBadge: null };
+		return { playPause, showsPause: null, wpm, time, headingBadge: null };
+	}
+
+	// While playing the controls are hidden, so a tap anywhere outside the word
+	// and the progress bar pauses and brings them back.
+	private isPauseTap(event: MouseEvent): boolean {
+		const target = event.target as HTMLElement;
+		return !!this.state?.isPlaying
+			&& !target.closest('.speed-reader-word-container, .speed-reader-progress-bar, button, select');
+	}
+
+	// A handled touch must not also click whatever has just appeared under the finger.
+	private registerTouchGuards() {
+		this.contentEl.addEventListener('pointerdown', () => { this.lastTouch = -Infinity; }, { capture: true });
+		this.contentEl.addEventListener('pointerup', (event) => {
+			if (this.lastTouch > -Infinity) this.lastTouch = event.timeStamp;
+		}, { capture: true });
+		this.contentEl.addEventListener('touchend', (event) => {
+			if (this.lastTouch > -Infinity && event.cancelable) event.preventDefault();
+		}, { passive: false });
 	}
 
 	// Touch acts on contact. iOS can drop the click that should follow a tap when
 	// the page changes at the same moment, which happens on every word here.
-	private onPress(el: HTMLElement, action: (event: MouseEvent) => void, actsOnTouch: () => boolean = () => true) {
-		let lastTouch = -Infinity;
+	private onPress(
+		el: HTMLElement,
+		action: (event: MouseEvent) => void,
+		actsOnTouch: (event: PointerEvent) => boolean = () => true
+	) {
 		el.addEventListener('pointerdown', (event) => {
-			lastTouch = -Infinity;
-			if (event.pointerType === 'mouse' || !event.isPrimary || !actsOnTouch()) return;
-			lastTouch = event.timeStamp;
+			if (event.pointerType === 'mouse' || !event.isPrimary || !actsOnTouch(event)) return;
+			this.lastTouch = event.timeStamp;
 			action(event);
 		});
-		el.addEventListener('pointerup', (event) => {
-			if (lastTouch > -Infinity) lastTouch = event.timeStamp;
-		});
 		el.addEventListener('click', (event) => {
-			const alreadyHandled = event.timeStamp - lastTouch < TOUCH_CLICK_WINDOW_MS;
-			lastTouch = -Infinity;
-			if (!alreadyHandled) action(event);
+			if (event.timeStamp - this.lastTouch < TOUCH_CLICK_WINDOW_MS) return;
+			action(event);
 		});
 	}
 
