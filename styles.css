@@ -511,41 +511,6 @@
 }
 
 /* ==============================================
-   Calm view: only the word and progress while playing.
-   The controls keep their space, so nothing moves.
-   ============================================== */
-
-.speed-reader-modal .modal-close-button,
-.speed-reader-modal .modal-header-button {
-	transition: opacity 0.2s ease;
-}
-
-.speed-reader-playing .modal-close-button,
-.speed-reader-playing .modal-header-button {
-	opacity: 0.3;
-}
-
-.speed-reader-playing .speed-reader-stats,
-.speed-reader-playing .speed-reader-controls {
-	visibility: hidden;
-	opacity: 0;
-	pointer-events: none;
-	transition: opacity 0.2s ease, visibility 0s linear 0.2s;
-}
-
-.speed-reader-playing .speed-reader-content {
-	cursor: pointer;
-}
-
-.speed-reader-word-container {
-	transition: background 0.2s ease;
-}
-
-.speed-reader-playing .speed-reader-word-container {
-	background: transparent;
-}
-
-/* ==============================================
    Focus Mode
    ============================================== */
 

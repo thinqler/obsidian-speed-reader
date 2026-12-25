@@ -119,9 +119,6 @@ export class SpeedReaderModal extends Modal {
 		contentEl.focus();
 
 		this.registerTouchGuards();
-		this.onPress(contentEl, (event) => {
-			if (this.isPauseTap(event)) this.engine.pause();
-		}, (event) => this.isPauseTap(event));
 
 		this.wordContainer = contentEl.createDiv({ cls: 'speed-reader-word-container' });
 		this.wordContainer.style.setProperty('--speed-reader-font-size', `${this.settings.fontSize}px`);
@@ -394,7 +391,6 @@ export class SpeedReaderModal extends Modal {
 		if (!state) return;
 
 		this.contentEl.toggleClass('speed-reader-block-active', !!state.activeBlock);
-		this.modalEl.toggleClass('speed-reader-playing', state.isPlaying && !state.activeBlock && !state.finished);
 		if (!state.activeBlock) {
 			this.clearBlockCountdown();
 		}
@@ -759,15 +755,7 @@ export class SpeedReaderModal extends Modal {
 		return { playPause, showsPause: null, wpm, time, headingBadge: null };
 	}
 
-	// While playing the controls are hidden, so a tap anywhere outside the word
-	// and the progress bar pauses and brings them back.
-	private isPauseTap(event: MouseEvent): boolean {
-		const target = event.target as HTMLElement;
-		return !!this.state?.isPlaying
-			&& !target.closest('.speed-reader-word-container, .speed-reader-progress-bar, button, select');
-	}
-
-	// A handled touch must not also click whatever has just appeared under the finger.
+	// A handled touch must not also arrive as a click.
 	private registerTouchGuards() {
 		this.contentEl.addEventListener('pointerdown', () => { this.lastTouch = -Infinity; }, { capture: true });
 		this.contentEl.addEventListener('pointerup', (event) => {
