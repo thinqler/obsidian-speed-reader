@@ -1,6 +1,6 @@
 {
-	"id": "speed-reader",
-	"name": "Speed Reader",
+	"id": "speed-reader-mine",
+	"name": "Speed Reader (my version)",
 	"version": "1.4.0",
 	"minAppVersion": "0.15.0",
 	"description": "Read your notes faster, one word at a time.",
