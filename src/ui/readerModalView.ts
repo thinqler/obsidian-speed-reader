@@ -2,14 +2,14 @@ import { App, Component, MarkdownRenderer, Modal, Notice, Platform, setIcon } fr
 import { RSVPEngine } from '../engine/rsvpEngine';
 import { ReaderState, ReadingBlock, SpeedReaderSettings, WordData } from '../types';
 import { fitWordFont, pickSteadyFontSize, FIT_SAFETY, MIN_WORD_FONT_SIZE } from '../services/fontFitter';
+import { loadOpenDyslexic } from '../services/openDyslexic';
 import { formatRemainingTime, headingMenuLabel } from '../utils/labels';
 import { isRTL } from '../utils/rtl';
 
 /** A non-zero window max width below this (px) would render an unusable reader, so it is floored. */
 const MIN_MODAL_MAX_WIDTH = 400;
-/** Mirror styles.css: the `.speed-reader-word` gap and the halves'/ORP letter-spacing. */
+/** Mirrors the `.speed-reader-word` gap in styles.css. */
 const WORD_GAP_REM = 0.45;
-const LETTER_SPACING_EM = 0.02;
 /** Mirror styles.css font weights: the halves render at 500, the ORP glyph at 700. */
 const HALF_WORD_WEIGHT = 500;
 const ORP_WEIGHT = 700;
@@ -122,6 +122,7 @@ export class SpeedReaderModal extends Modal {
 
 		this.wordContainer = contentEl.createDiv({ cls: 'speed-reader-word-container' });
 		this.wordContainer.style.setProperty('--speed-reader-font-size', `${this.settings.fontSize}px`);
+		this.wordContainer.style.setProperty('--speed-reader-letter-spacing', `${this.settings.letterSpacing / 100}em`);
 		if (this.settings.orpColor) {
 			this.wordContainer.style.setProperty('--speed-reader-orp-color', this.settings.orpColor);
 		}
@@ -181,11 +182,19 @@ export class SpeedReaderModal extends Modal {
 	}
 
 	private applyFontFamily() {
-		this.wordContainer.removeClass('font-monospace', 'font-sans-serif');
+		this.wordContainer.removeClass('font-monospace', 'font-sans-serif', 'font-opendyslexic');
 		if (this.settings.fontFamily === 'monospace') {
 			this.wordContainer.addClass('font-monospace');
 		} else if (this.settings.fontFamily === 'sans-serif') {
 			this.wordContainer.addClass('font-sans-serif');
+		} else if (this.settings.fontFamily === 'opendyslexic') {
+			this.wordContainer.addClass('font-opendyslexic');
+			// If the font cannot load, the regular text font stays in use.
+			void loadOpenDyslexic(this.ownerDoc).then(() => {
+				if (!this.contentEl.isConnected) return;
+				this.refreshMetrics();
+				if (this.state) this.render();
+			}).catch(() => undefined);
 		}
 	}
 
@@ -549,7 +558,10 @@ export class SpeedReaderModal extends Modal {
 		const padL = parseFloat(cs.paddingLeft) || 0;
 		const padR = parseFloat(cs.paddingRight) || 0;
 		this.availableWidth = this.wordContainer.clientWidth - padL - padR;
-		this.fontFamily = cs.getPropertyValue('--font-text').trim() || 'sans-serif';
+		// Read the font from a real word, so the fit is right for every font setting.
+		const probe = this.wordContainer.createDiv({ cls: 'speed-reader-word' });
+		this.fontFamily = getComputedStyle(probe).fontFamily || 'sans-serif';
+		probe.remove();
 		this.remPx = parseFloat(getComputedStyle(this.ownerDoc.documentElement).fontSize) || 16;
 		this.lastMeasuredWidth = this.wordContainer.clientWidth;
 		this.steadyFontSize = null;
@@ -581,9 +593,9 @@ export class SpeedReaderModal extends Modal {
 		const ctx = this.getMeasureCtx();
 		if (!ctx) return 0;
 		ctx.font = `${weight} ${this.settings.fontSize}px ${this.fontFamily}`;
-		const styled = ctx as CanvasRenderingContext2D & { letterSpacing?: string };
-		styled.letterSpacing = `${LETTER_SPACING_EM * this.settings.fontSize}px`;
-		return ctx.measureText(text).width;
+		// Added by hand, because not every canvas supports letterSpacing.
+		const spacing = Array.from(text).length * this.settings.fontSize * this.settings.letterSpacing / 100;
+		return ctx.measureText(text).width + spacing;
 	}
 
 	private measureWordParts(word: WordData): { left: number; orp: number; right: number } {

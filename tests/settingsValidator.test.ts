@@ -47,3 +47,23 @@ describe('validateSettings block settings', () => {
 		expect(validateSettings({ autoResumeSeconds: 7.4 }).autoResumeSeconds).toBe(7);
 	});
 });
+
+describe('validateSettings font and letter spacing', () => {
+	it('keeps the previous look by default', () => {
+		const s = validateSettings({});
+		expect(s.fontFamily).toBe('default');
+		expect(s.letterSpacing).toBe(2);
+	});
+
+	it('accepts OpenDyslexic and rejects unknown fonts', () => {
+		expect(validateSettings({ fontFamily: 'opendyslexic' }).fontFamily).toBe('opendyslexic');
+		expect(validateSettings({ fontFamily: 'comic' as unknown as 'default' }).fontFamily).toBe('default');
+	});
+
+	it('clamps letterSpacing to [0,20] and rounds', () => {
+		expect(validateSettings({ letterSpacing: -3 }).letterSpacing).toBe(0);
+		expect(validateSettings({ letterSpacing: 0 }).letterSpacing).toBe(0);
+		expect(validateSettings({ letterSpacing: 99 }).letterSpacing).toBe(20);
+		expect(validateSettings({ letterSpacing: 7.6 }).letterSpacing).toBe(8);
+	});
+});

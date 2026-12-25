@@ -89,7 +89,7 @@
 	font-size: var(--speed-reader-font-size, clamp(2.5rem, 8vw, 4rem));
 	font-weight: 500;
 	color: var(--text-normal);
-	letter-spacing: 0.02em;
+	letter-spacing: var(--speed-reader-letter-spacing, 0.02em);
 	animation: speed-reader-word-appear 0.05s ease-out;
 	/* The word is replaced on every tick; let taps land on the container behind it. */
 	pointer-events: none;
@@ -108,7 +108,9 @@
 	gap: 0;
 }
 
+/* The spacing sits after each letter; shift by half to keep the ORP letter on the line. */
 .speed-reader-word.is-pinned .speed-reader-word-unit {
+	transform: translateX(calc(var(--speed-reader-letter-spacing, 0.02em) / 2));
 	display: flex;
 	width: 100%;
 	min-width: 0;
@@ -183,7 +185,9 @@
 	word-break: break-word;
 }
 
+/* Spacing would break the joins of connected scripts. */
 .speed-reader-word-rtl {
+	letter-spacing: 0;
 	background: linear-gradient(
 		to right,
 		var(--text-muted) 0%,
@@ -554,6 +558,10 @@
 /* Font family variations */
 .speed-reader-word-container.font-monospace .speed-reader-word {
 	font-family: var(--font-monospace);
+}
+
+.speed-reader-word-container.font-opendyslexic .speed-reader-word {
+	font-family: "Speed Reader OpenDyslexic", var(--font-text);
 }
 
 .speed-reader-word-container.font-sans-serif .speed-reader-word {

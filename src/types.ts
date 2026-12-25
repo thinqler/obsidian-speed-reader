@@ -13,7 +13,7 @@ export interface HeadingInfo {
 	wordIndex: number;
 }
 
-export type FontFamilyOption = 'default' | 'monospace' | 'sans-serif';
+export type FontFamilyOption = 'default' | 'monospace' | 'sans-serif' | 'opendyslexic';
 
 export type BlockType = 'code' | 'math' | 'table';
 
@@ -34,6 +34,8 @@ export interface SpeedReaderSettings {
 	windowWidth: number;
 	windowMaxWidth: number;
 	fontFamily: FontFamilyOption;
+	/** Extra space between letters, in percent of the font size. */
+	letterSpacing: number;
 	orpColor: string;
 	showContext: boolean;
 	contextWords: number;
@@ -76,6 +78,7 @@ export const DEFAULT_SETTINGS: SpeedReaderSettings = {
 	windowWidth: 95,
 	windowMaxWidth: 780,
 	fontFamily: 'default',
+	letterSpacing: 2,
 	orpColor: '',
 	showContext: false,
 	contextWords: 3,

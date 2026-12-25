@@ -1,6 +1,6 @@
 import { App, PluginSettingTab, Setting, TextComponent } from 'obsidian';
 import type SpeedReaderPlugin from './main';
-import type { SpeedReaderSettings } from './types';
+import type { FontFamilyOption, SpeedReaderSettings } from './types';
 import { DEFAULT_SETTINGS } from './types';
 
 export { DEFAULT_SETTINGS };
@@ -105,11 +105,26 @@ export class SpeedReaderSettingTab extends PluginSettingTab {
 				.addOption('default', 'Default')
 				.addOption('monospace', 'Monospace (fixed pitch)')
 				.addOption('sans-serif', 'Sans-serif')
+				.addOption('opendyslexic', 'OpenDyslexic')
 				.setValue(this.plugin.settings.fontFamily)
 				.onChange(async (value) => {
-					this.plugin.settings.fontFamily = value as 'default' | 'monospace' | 'sans-serif';
+					this.plugin.settings.fontFamily = value as FontFamilyOption;
 					await this.plugin.saveSettings();
 				}));
+
+		this.addSliderWithInput(
+			containerEl,
+			'Letter spacing',
+			'Extra space between letters, as a percentage of the font size.',
+			0,
+			20,
+			1,
+			this.plugin.settings.letterSpacing,
+			async (value) => {
+				this.plugin.settings.letterSpacing = value;
+				await this.plugin.saveSettings();
+			}
+		);
 
 		this.addSliderWithInput(
 			containerEl,

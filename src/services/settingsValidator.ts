@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, SpeedReaderSettings } from '../types';
+import { DEFAULT_SETTINGS, FontFamilyOption, SpeedReaderSettings } from '../types';
 
 function clamp(value: number, min: number, max: number): number {
 	return Math.max(min, Math.min(max, value));
@@ -25,8 +25,8 @@ function toString(value: unknown, fallback: string): string {
 	return fallback;
 }
 
-function toFontFamily(value: unknown): 'default' | 'monospace' | 'sans-serif' {
-	if (value === 'monospace' || value === 'sans-serif' || value === 'default') {
+function toFontFamily(value: unknown): FontFamilyOption {
+	if (value === 'monospace' || value === 'sans-serif' || value === 'opendyslexic' || value === 'default') {
 		return value;
 	}
 	return DEFAULT_SETTINGS.fontFamily;
@@ -42,6 +42,7 @@ export function validateSettings(raw: Partial<SpeedReaderSettings> | null | unde
 		windowWidth: clamp(Math.round(toNumber(settings.windowWidth, DEFAULT_SETTINGS.windowWidth)), 40, 100),
 		windowMaxWidth: clamp(Math.round(toNumber(settings.windowMaxWidth, DEFAULT_SETTINGS.windowMaxWidth)), 0, 3000),
 		fontFamily: toFontFamily(settings.fontFamily),
+		letterSpacing: clamp(Math.round(toNumber(settings.letterSpacing, DEFAULT_SETTINGS.letterSpacing)), 0, 20),
 		orpColor: toString(settings.orpColor, DEFAULT_SETTINGS.orpColor),
 		showContext: toBoolean(settings.showContext, DEFAULT_SETTINGS.showContext),
 		contextWords: clamp(Math.round(toNumber(settings.contextWords, DEFAULT_SETTINGS.contextWords)), 1, 10),

@@ -25,7 +25,7 @@ Use it when you want to:
 - **Block detection and display.** Pauses on fenced code blocks, LaTeX equations (`$$...$$`), and Markdown tables so you can read them in full before continuing. Toggle each type in settings, and optionally auto-continue after a delay.
 - **Natural pacing and soft start.** Adds small pauses at punctuation, numbers, and longer words, with a smooth speed ramp on resume.
 - **Post-read summary.** Shows words read, elapsed time, and effective average WPM upon completion.
-- **Font customization.** Choose between default, monospace for fixed-pitch optical centering, or sans-serif.
+- **Font customization.** Choose between default, monospace for fixed-pitch optical centering, sans-serif, or OpenDyslexic, and adjust the letter spacing.
 - **Adjustable, auto-fitting display.** Configure reading window width with centered ORP alignment and proportional auto-fit so long words never clip.
 - **Arabic and RTL script support.** Preserves cursive ligatures in connected scripts using CSS gradient text highlights.
 - **Live speed control.** Change WPM, skip forward or backward, and jump between sections while reading.
@@ -75,3 +75,5 @@ Download `main.js`, `manifest.json`, and `styles.css` from the [latest release](
 ## License
 
 [0-BSD](LICENSE)
+
+The bundled OpenDyslexic 3 font is by Abelardo Gonzalez and licensed separately under the [SIL Open Font License 1.1](assets/OpenDyslexic-LICENSE.txt).

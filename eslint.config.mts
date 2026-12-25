@@ -42,4 +42,10 @@ export default tseslint.config(
 		".github",
 		"tests",
 	]),
+	{
+		files: ['src/settings.ts'],
+		rules: {
+			'obsidianmd/ui/sentence-case': ['error', { brands: ['OpenDyslexic', 'Markdown'] }],
+		},
+	},
 );
