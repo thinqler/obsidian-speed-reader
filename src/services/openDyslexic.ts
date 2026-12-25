@@ -5,7 +5,7 @@ const FONT_FAMILY = 'Speed Reader OpenDyslexic';
 
 const loadedDocuments = new WeakSet<Document>();
 
-/** Makes the bundled font available in a window. Loaded only when the user picks it. */
+/** Makes the bundled font available in a window. */
 export async function loadOpenDyslexic(doc: Document): Promise<void> {
 	if (loadedDocuments.has(doc)) return;
 	const view = doc.defaultView;

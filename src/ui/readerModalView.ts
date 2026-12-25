@@ -1,6 +1,6 @@
 import { App, Component, MarkdownRenderer, Modal, Notice, Platform, setIcon } from 'obsidian';
 import { RSVPEngine } from '../engine/rsvpEngine';
-import { ReaderState, ReadingBlock, SpeedReaderSettings, WordData } from '../types';
+import { FontFamilyOption, ReaderState, ReadingBlock, SpeedReaderSettings, WordData } from '../types';
 import { fitWordFont, pickSteadyFontSize, FIT_SAFETY, MIN_WORD_FONT_SIZE } from '../services/fontFitter';
 import { loadOpenDyslexic } from '../services/openDyslexic';
 import { formatRemainingTime, headingMenuLabel } from '../utils/labels';
@@ -53,6 +53,7 @@ export class SpeedReaderModal extends Modal {
 	private statsParts: StatsParts | null = null;
 	private steadyFontSize: number | null = null;
 	private lastTouch = -Infinity;
+	private originalFont: FontFamilyOption = 'default';
 	private measureCanvas: HTMLCanvasElement | null = null;
 	private measureCtx: CanvasRenderingContext2D | null = null;
 	private availableWidth = 0;
@@ -163,6 +164,7 @@ export class SpeedReaderModal extends Modal {
 		this.registerFocusHandlers();
 		this.engine.loadText(this.sourceText, this.startOffset);
 		this.buildHeadingSelector();
+		void this.loadFonts();
 	}
 
 	onClose() {
@@ -189,13 +191,45 @@ export class SpeedReaderModal extends Modal {
 			this.wordContainer.addClass('font-sans-serif');
 		} else if (this.settings.fontFamily === 'opendyslexic') {
 			this.wordContainer.addClass('font-opendyslexic');
-			// If the font cannot load, the regular text font stays in use.
-			void loadOpenDyslexic(this.ownerDoc).then(() => {
-				if (!this.contentEl.isConnected) return;
-				this.refreshMetrics();
-				if (this.state) this.render();
-			}).catch(() => undefined);
 		}
+	}
+
+	// Loaded on open, also for the font button. If it fails, the text font stays in use.
+	private async loadFonts() {
+		try {
+			await loadOpenDyslexic(this.ownerDoc);
+		} catch {
+			return;
+		}
+		if (this.contentEl.isConnected && this.settings.fontFamily === 'opendyslexic') {
+			this.refreshMetrics();
+			if (this.state) this.render();
+		}
+	}
+
+	private buildFontToggle(parent: HTMLElement) {
+		const toggle = parent.createEl('button', { cls: 'speed-reader-font-toggle' });
+		toggle.createSpan({ cls: 'speed-reader-font-original', text: 'A' });
+		toggle.createSpan({ cls: 'speed-reader-font-dyslexic', text: 'A' });
+
+		const update = () => {
+			const isDyslexic = this.settings.fontFamily === 'opendyslexic';
+			toggle.toggleClass('is-dyslexic', isDyslexic);
+			toggle.setAttribute('aria-label', isDyslexic ? 'Switch to original font' : 'Switch to OpenDyslexic');
+		};
+		update();
+
+		this.onPress(toggle, () => {
+			if (this.settings.fontFamily !== 'opendyslexic') this.originalFont = this.settings.fontFamily;
+			const fontFamily = this.settings.fontFamily === 'opendyslexic' ? this.originalFont : 'opendyslexic';
+			this.settings = { ...this.settings, fontFamily };
+			this.onSettingsChange(this.settings);
+			this.applyFontFamily();
+			this.refreshMetrics();
+			this.render();
+			update();
+			this.refocusContent();
+		});
 	}
 
 	private registerKeyboardHandlers() {
@@ -361,6 +395,8 @@ export class SpeedReaderModal extends Modal {
 			this.sectionSelect.value = '';
 			this.refocusContent();
 		});
+
+		this.buildFontToggle(wrapper);
 	}
 
 	private adjustWpm(delta: number) {
@@ -834,12 +870,7 @@ export class SpeedReaderModal extends Modal {
 
 	private renderSectionVisibility() {
 		const hasHeadings = this.engine.getHeadings().length > 0;
-		if (!this.sectionSelect) return;
-
-		const wrapper = this.sectionSelect.closest('.speed-reader-section-select-wrapper');
-		if (!wrapper) return;
-
-		wrapper.toggleClass('is-hidden', !hasHeadings);
+		this.sectionSelect?.toggleClass('is-hidden', !hasHeadings);
 	}
 
 	private renderControls() {

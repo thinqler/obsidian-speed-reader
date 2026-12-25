@@ -255,6 +255,54 @@
 .speed-reader-section-select-wrapper {
 	display: flex;
 	align-items: center;
+	justify-content: center;
+	gap: 0.6rem;
+}
+
+/* Font button: an A in each font, the one in use highlighted */
+.speed-reader-section-select-wrapper .speed-reader-font-toggle {
+	display: flex;
+	flex: none;
+	align-self: stretch;
+	gap: 0;
+	height: auto;
+	min-height: var(--input-height);
+	padding: 3px;
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	box-shadow: none;
+	cursor: pointer;
+	touch-action: manipulation;
+}
+
+.speed-reader-font-toggle span {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	align-self: stretch;
+	min-width: 2.1rem;
+	font-size: 1rem;
+	font-weight: 500;
+	line-height: 1;
+	color: var(--text-faint);
+	border-radius: calc(var(--radius-s) - 1px);
+}
+
+.speed-reader-font-toggle .speed-reader-font-original {
+	font-family: var(--font-text);
+}
+
+.speed-reader-font-toggle .speed-reader-font-dyslexic {
+	padding-bottom: 0.15em;
+	font-family: "Speed Reader OpenDyslexic", var(--font-text);
+}
+
+.speed-reader-font-toggle:not(.is-dyslexic) .speed-reader-font-original,
+.speed-reader-font-toggle.is-dyslexic .speed-reader-font-dyslexic {
+	color: var(--text-normal);
+	background: var(--background-primary);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
 }
 
 .speed-reader-section-select {
